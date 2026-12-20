@@ -202,17 +202,18 @@ button { font-family: 'Jua', 'Pretendard', system-ui, sans-serif; }
 #railLeft { left: 8px; }
 #railRight { right: 8px; }
 .tile {
-  position: relative; width: 58px; height: 60px; padding: 0 0 4px; border-radius: 15px; border: 3px solid #12093a;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; cursor: pointer;
+  position: relative; width: 62px; height: 64px; padding: 0 0 4px; border-radius: 15px; border: 3px solid #12093a;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer;
   background: linear-gradient(180deg, var(--c1), var(--c2));
   box-shadow: inset 0 3px 0 rgba(255,255,255,.45), inset 0 -5px 0 rgba(0,0,0,.24), 0 4px 0 #0a0830, 0 7px 8px rgba(0,0,0,.34);
   transition: transform .05s;
 }
 .tile:active { transform: translateY(3px); box-shadow: inset 0 3px 0 rgba(255,255,255,.45), inset 0 -5px 0 rgba(0,0,0,.24), 0 1px 0 #0a0830; }
-.tile-ic { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; }
-.tile-ic svg { width: 30px; height: 30px; display: block; filter: drop-shadow(0 2px 0 rgba(10,8,50,.55)); }
-.tile-lbl { display: block; font-size: 10px; line-height: 1; letter-spacing: .2px; color: #fff; margin-top: 1px;
-  -webkit-text-stroke: .6px #170f44; text-shadow: 0 2px 0 #170f44, 0 -1px 0 #170f44, -1px 0 0 #170f44, 1px 0 0 #170f44; }
+.tile-ic { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; }
+.tile-ic svg { width: 28px; height: 28px; display: block; filter: drop-shadow(0 2px 0 rgba(10,8,50,.55)); }
+.tile-lbl { display: inline-block; font-size: 12px; font-weight: 700; line-height: 1.05; letter-spacing: .2px; color: #fff;
+  padding: 1px 5px; border-radius: 6px; background: rgba(12, 8, 42, .74);
+  text-shadow: 0 1.5px 0 #0b0628; }
 .tile.green { --c1: #5fe0c8; --c2: #1a8e98; }
 .tile.purple { --c1: #c48cff; --c2: #6c2ee0; }
 .tile.blue { --c1: #6fb8ff; --c2: #2a4fd0; }
@@ -562,9 +563,9 @@ button { font-family: 'Jua', 'Pretendard', system-ui, sans-serif; }
   #topbtns .sq-btn { width: 40px; height: 40px; }
   #eggtimer { top: calc(100px + env(safe-area-inset-top)); }
   .rail { top: calc(168px + env(safe-area-inset-top)); gap: 6px; }
-  .tile { width: 52px; height: 52px; }
+  .tile { width: 58px; height: 58px; }
   .tile-ic, .tile-ic svg { width: 25px; height: 25px; }
-  .tile-lbl { font-size: 9.5px; }
+  .tile-lbl { font-size: 11px; padding: 1px 4px; }
   #stickZone { width: 112px; height: 112px; }
   #stickKnob { width: 48px; height: 48px; margin: -24px 0 0 -24px; }
   #jumpBtn { width: 78px; height: 78px; }
@@ -2764,9 +2765,9 @@ function buildZoneRings() {
     fill.rotation.x = -Math.PI / 2;
     fill.scale.set(0.01, 0.01, 1);
     g.add(fill);
-    var tex = makeSignTexture(180, 54, { bg: '#160f3a', border: '#ffd84a', rows: [{ text: zd.label, size: 28, color: '#ffffff', stroke: '#100a2c' }] });
-    var sm = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.45), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
-    sm.position.set(0, 1.35, 0);
+    var tex = makeSignTexture(220, 66, { bg: '#160f3a', border: '#ffd84a', rows: [{ text: zd.label, size: 36, color: '#ffffff', stroke: '#0b0624' }] });
+    var sm = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.58), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+    sm.position.set(0, 1.5, 0);
     g.add(sm);
     worldRoot.add(g);
     zoneRings.push({ def: zd, group: g, ring: ring, fill: fill, fillMat: fillMat, sign: sm, dwell: 0 });
@@ -2778,6 +2779,86 @@ function buildZoneRings() {
   guideRingMesh.rotation.x = -Math.PI / 2;
   guideRingMesh.position.set(TREADMILL.x, 0.09, TREADMILL.z);
   worldRoot.add(guideRingMesh);
+  buildGoalArrow();
+  buildNpcRivals();
+}
+var goalArrowMesh = null, npcRivals = [], lastKnownRank = 0;
+function buildGoalArrow() {
+  var g = new THREE.Group();
+  var cone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.28, 0.62, 10),
+    new THREE.MeshBasicMaterial({ color: 0xffe45c })
+  );
+  cone.rotation.x = Math.PI / 2;
+  g.add(cone);
+  g.position.set(0, 0.36, 0);
+  worldRoot.add(g);
+  goalArrowMesh = g;
+}
+function buildNpcRivals() {
+  var specs = [
+    { name: 'Mina', idx: 3, col: 0xff8ad2, x: -5.5, z: 7.5 },
+    { name: 'Joon', idx: 2, col: 0x6fd6ff, x:  5.8, z: 6.2 },
+    { name: 'Aria', idx: 1, col: 0xffe45c, x: -4.2, z: -5.5 }
+  ];
+  specs.forEach(function (sp, i) {
+    var g = new THREE.Group();
+    var body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.42, 6, 12), new THREE.MeshStandardMaterial({ color: sp.col, roughness: 0.45 }));
+    body.position.y = 0.65;
+    g.add(body);
+    var head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 12), new THREE.MeshStandardMaterial({ color: 0xffe8d6, roughness: 0.5 }));
+    head.position.y = 1.25;
+    g.add(head);
+    var tex = makeSignTexture(180, 48, { bg: '#181048', border: '#8fe8ff', rows: [{ text: sp.name + ' ★', size: 28, color: '#ffffff', stroke: '#0c0824' }] });
+    var tag = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 0.36), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+    tag.position.set(0, 1.92, 0);
+    g.add(tag);
+    g.position.set(sp.x, 0, sp.z);
+    worldRoot.add(g);
+    npcRivals.push({ spec: sp, group: g, tag: tag, tx: sp.x, tz: sp.z, wait: 0.5 + i * 0.9, tickT: 0 });
+  });
+}
+function updateNpcRivals(dt, tt) {
+  var waypoints = [
+    { x: -3.2, z: 5.5 }, { x: 3.4, z: 5.5 }, { x: 0, z: -5.8 },
+    { x: -6.8, z: 4.2 }, { x: 6.8, z: 4.2 }, { x: -4.5, z: 10.5 }, { x: 4.5, z: 10.5 }
+  ];
+  for (var i = 0; i < npcRivals.length; i++) {
+    var npc = npcRivals[i];
+    npc.tag.rotation.y = Math.sin(tt * 1.2 + i) * 0.12;
+    npc.wait -= dt;
+    var dx = npc.tx - npc.group.position.x, dz = npc.tz - npc.group.position.z;
+    var dist = Math.hypot(dx, dz);
+    if (dist > 0.25) {
+      var sp = 2.9 * dt;
+      npc.group.position.x += (dx / dist) * sp;
+      npc.group.position.z += (dz / dist) * sp;
+      npc.group.rotation.y = Math.atan2(dx, dz);
+      npc.group.position.y = Math.abs(Math.sin(tt * 8 + i * 2)) * 0.14;
+    } else if (npc.wait <= 0) {
+      var wp = waypoints[Math.floor(Math.random() * waypoints.length)];
+      npc.tx = wp.x + (Math.random() - 0.5) * 1.6;
+      npc.tz = wp.z + (Math.random() - 0.5) * 1.6;
+      npc.wait = 1.2 + Math.random() * 2.2;
+    }
+    npc.tickT += dt;
+    if (npc.tickT >= 4.2) {
+      npc.tickT = 0;
+      var rv = RIVALS[npc.spec.idx];
+      if (rv) {
+        var gain = Math.floor(35 + Math.random() * 65);
+        rv.score += gain;
+        if (Math.random() < 0.45) addPopup(npc.group.position.x, 2.2, npc.group.position.z, '+$' + gain, 'coin');
+      }
+    }
+  }
+  var curRank = playerRank();
+  if (lastKnownRank > 0 && curRank < lastKnownRank) {
+    toast(state.lang === 'ko' ? ('🏆 랭킹 상승! 이제 #' + curRank + '위!') : ('🏆 Rank Up! You are now #' + curRank + '!'));
+    if (player) spawnBurst(player.x, 1.5, player.z, 0xffe45c, 12, 3.0, { up: 1.0, life: 0.6, size: 0.12 });
+    AudioSys.buy();
+  }
+  lastKnownRank = curRank;
 }
 function updateZoneRings(dt, tt) {
   if (zoneCooldown > 0) zoneCooldown = Math.max(0, zoneCooldown - dt);
@@ -2816,6 +2897,18 @@ function updateZoneRings(dt, tt) {
       guideRingMesh.scale.set(sc, sc, 1);
     }
   }
+  if (goalArrowMesh && player) {
+    var showArrow = state.hatches === 0 || !player.training && state.coins >= 120 && !hatchAnim && filledSlots() === 0;
+    goalArrowMesh.visible = showArrow;
+    if (showArrow) {
+      var tx = state.coins < 120 ? TREADMILL.x : ALTAR.x;
+      var tz = state.coins < 120 ? TREADMILL.z : ALTAR.z;
+      var ang = Math.atan2(tx - player.x, tz - player.z);
+      goalArrowMesh.position.set(player.x + Math.sin(ang) * 1.15, 0.38 + Math.sin(tt * 5) * 0.06, player.z + Math.cos(ang) * 1.15);
+      goalArrowMesh.rotation.y = ang;
+    }
+  }
+  updateNpcRivals(dt, tt);
 }
 
 /* ---------------- props: starlight trees, bushes->crystal shrubs, flowers, clouds, embers ---------------- */
