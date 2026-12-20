@@ -141,6 +141,42 @@ button { font-family: 'Jua', 'Pretendard', system-ui, sans-serif; }
 #eventpill.slime { border-color: #c98bff; color: #ecd9ff; }
 @keyframes pillPulse { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
 
+/* onboarding coach tip + missed star-drop ad recovery + rank/island pills */
+#coachTip {
+  display: none; max-width: 245px; padding: 5px 9px; border-radius: 12px;
+  background: rgba(20, 15, 64, .92); border: 2px solid #8fe8ff; color: #e8fbff;
+  font-size: 11.5px; line-height: 1.25; box-shadow: 0 3px 0 #0b0828;
+}
+#coachTip.show { display: block; }
+#missedDropBtn {
+  display: none; pointer-events: auto; cursor: pointer;
+  padding: 5px 10px; border-radius: 12px; border: 2px solid #ffe45c;
+  background: linear-gradient(180deg, #ff7eb6 0%, #c83282 100%); color: #fff;
+  font-size: 11.5px; line-height: 1.15; box-shadow: 0 3px 0 #4d0d34;
+  animation: pillPulse 1s ease-in-out infinite;
+}
+#missedDropBtn.show { display: inline-flex; align-items: center; gap: 5px; }
+#quickPills { display: flex; gap: 5px; pointer-events: auto; }
+.qpill {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; min-height: 30px;
+  border-radius: 10px; border: 2px solid #ffd84a; background: rgba(28, 20, 82, .92);
+  color: #ffe45c; font-size: 11.5px; cursor: pointer; box-shadow: 0 2px 0 #0a0828;
+}
+.qpill.isle { border-color: #8fe8ff; color: #bff6ff; }
+.rank-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; border-radius: 12px; margin-bottom: 6px;
+  background: rgba(255,255,255,.06); border: 1.5px solid rgba(255,255,255,.12);
+}
+.rank-row.me { background: rgba(255,216,74,.16); border-color: #ffd84a; }
+.island-card {
+  padding: 10px 12px; border-radius: 14px; margin-bottom: 8px;
+  background: rgba(255,255,255,.07); border: 2px solid rgba(255,255,255,.15);
+}
+.island-card.cur { border-color: #8fe8ff; background: rgba(143,232,255,.14); }
+.ad-box { text-align: center; padding: 14px 10px; }
+.ad-count { font-size: 36px; color: #ffe45c; margin: 8px 0; }
+
 /* top-right square buttons */
 #topbtns { position: absolute; top: calc(66px + env(safe-area-inset-top)); right: 8px; display: flex; gap: 5px; pointer-events: auto; }
 .sq-btn {
@@ -705,6 +741,12 @@ button { font-family: 'Jua', 'Pretendard', system-ui, sans-serif; }
         <div class="cb-top"><span class="cb-lbl" id="comboLbl">BOOP COMBO</span><span class="cb-mult" id="comboMult">×2</span></div>
         <div class="cb-bar"><i id="comboBar" style="width:0%"></i></div>
       </div>
+      <div id="quickPills">
+        <button class="qpill" id="btnRankPill" data-modal="ranks">🏆 <span id="rankPillTxt">#14</span></button>
+        <button class="qpill isle" id="btnIslePill" data-modal="islands">🏝️ <span id="islePillTxt">Lv.1</span></button>
+      </div>
+      <div id="coachTip"></div>
+      <button id="missedDropBtn">📺 <span id="missedDropTxt">Claim Missed Star-Drop</span></button>
       <div id="eventpill"><span id="eventTxt"></span></div>
     </div>
 
@@ -1363,6 +1405,33 @@ var PASS_CFG = {
   charm:      { cost: 3000,  badge: 'popular' },
   bundle:     { cost: 1200,  badge: 'limited' }
 };
+/* ---------------- Multi-Island Progression & Competitive Leaderboard ---------------- */
+var ISLANDS = [
+  { id: 0, lv: 1, mult: 1,   reqPets: 0, reqPower: 0,    cost: 0,     sky: 0x1b1548, name: { en: 'Sanctuary Isle', ko: '별빛 성역 섬' },     desc: { en: 'Origin sky island · ×1.0 income', ko: '시작의 하늘섬 · 수익 ×1.0' } },
+  { id: 1, lv: 2, mult: 2.5, reqPets: 3, reqPower: 300,  cost: 4000,  sky: 0x2c1b5e, name: { en: 'Cloud Spire',    ko: '구름 첨탑 섬' },     desc: { en: 'High golden clouds · ×2.5 income', ko: '황금빛 고공 성역 · 수익 ×2.5' } },
+  { id: 2, lv: 3, mult: 6.0, reqPets: 6, reqPower: 1800, cost: 35000, sky: 0x10284e, name: { en: 'Starlit Citadel',ko: '별빛 성채 섬' },     desc: { en: 'Apex aurora realm · ×6.0 income', ko: '최상층 오로라 성채 · 수익 ×6.0' } }
+];
+var RIVALS = [
+  { name: 'Sora ★',    score: 260000, isle: 3 },
+  { name: 'Aria',      score: 125000, isle: 3 },
+  { name: 'Joon',      score: 58000,  isle: 2 },
+  { name: 'Mina',      score: 24000,  isle: 2 },
+  { name: 'Leo',       score: 11000,  isle: 2 },
+  { name: 'Hana',      score: 4800,   isle: 1 },
+  { name: 'Kai',       score: 1900,   isle: 1 },
+  { name: 'Noah',      score: 750,    isle: 1 },
+  { name: 'Chloe',     score: 260,    isle: 1 }
+];
+function playerScore() {
+  return Math.floor(state.earned + state.power * 2 + discoveredCount() * 350 + (state.island || 0) * 18000 + state.rebirths * 40000);
+}
+function playerRank() {
+  var sc = playerScore(), r = 1;
+  for (var i = 0; i < RIVALS.length; i++) if (RIVALS[i].score > sc) r++;
+  return r;
+}
+var missedDrop = null;
+
 var BUNDLE_STOCK_PER_DAY = 3;
 var BUNDLE_LUCK_MS = 5 * 60 * 1000;
 
@@ -1384,7 +1453,7 @@ function defaultState() {
     boostCoins: 0, boostSpeed: 0,
     dailyDate: '', dailyDay: 0,
     eggCycle: 0,
-    chapter: 0, shards: 0, luckBoostUntil: 0,
+    chapter: 0, shards: 0, luckBoostUntil: 0, island: 0,
     camMode: 'third', extraSlot: 0, passGolden: 0, charm: 0, bundleDate: '', bundleLeft: BUNDLE_STOCK_PER_DAY,
     acted: false
   };
@@ -1424,6 +1493,7 @@ function loadState() {
   d.eggType = storeGet('egg_type', 'basic');
   if (!EGGS[d.eggType]) d.eggType = 'basic';
 
+  d.island = Math.max(0, Math.min(2, Math.floor(numOr(storeGet('island', null), 0))));
   d.extraSlot = boolOr(storeGet('extra_slot', null), false) ? 1 : 0;
   d.passGolden = boolOr(storeGet('pass_golden', null), false) ? 1 : 0;
   d.charm = boolOr(storeGet('charm', null), false) ? 1 : 0;
@@ -1480,6 +1550,7 @@ function persistAll() {
   storeSet('goldens', d.goldens);
   storeSet('rainbows', d.rainbows);
   storeSet('egg_type', d.eggType);
+  storeSet('island', d.island || 0);
   for (var i = 0; i < SLOT_COUNT; i++) storeSet('slot_' + i, d.slots[i] || '');
   storeSet('barn', JSON.stringify(d.barn));
   PETS.forEach(function (p) { if (d.idx[p.id] > 0) storeSet('idx_' + p.id, d.idx[p.id]); });
@@ -1530,6 +1601,7 @@ function incomeMult(now) {
   m *= 1 + 0.15 * state.shop.ped;
   if (state.passGolden) m *= 1.25;
   if (hasBoostCoins(now)) m *= 2;
+  m *= (ISLANDS[state.island || 0] ? ISLANDS[state.island || 0].mult : 1);
   m *= comboIncomeMult();
   return m;
 }
@@ -2663,6 +2735,85 @@ function buildKiosks() {
   }
   stall(-7.6, 2.4, 0x2fc8c0, 0xffd84a, 'SHOP', '#128e92');
   stall(7.6, 2.4, 0xc070ff, 0xffd84a, 'BOOST', '#5a2ac8');
+  buildZoneRings();
+}
+
+/* ---------------- 3D Proximity Auto-Open Zone Rings & Onboarding Guide Ring ---------------- */
+var zoneRings = [], zoneCooldown = 0, guideRingMesh = null;
+var ZONE_DEFS = [
+  { modal: 'shop',    x: -7.6, z: 4.5,  r: 1.9, col: 0x2fc8c0, label: '🛒 SHOP' },
+  { modal: 'boost',   x:  7.6, z: 4.5,  r: 1.9, col: 0xc070ff, label: '⚡ BOOST' },
+  { modal: 'pass',    x:  7.6, z: -2.4, r: 1.85, col: 0xffd84a, label: '🌟 PASS' },
+  { modal: 'rebirth', x: -7.6, z: -2.4, r: 1.85, col: 0xff8a3d, label: '🔥 ASCEND' },
+  { modal: 'islands', x:  0.0, z: 14.2, r: 2.15, col: 0x8fe8ff, label: '🌀 PORTAL' }
+];
+function buildZoneRings() {
+  ZONE_DEFS.forEach(function (zd) {
+    var g = new THREE.Group();
+    g.position.set(zd.x, 0.06, zd.z);
+    var ring = new THREE.Mesh(
+      new THREE.RingGeometry(zd.r - 0.22, zd.r, 32),
+      new THREE.MeshBasicMaterial({ color: zd.col, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    g.add(ring);
+    var fillMat = new THREE.MeshBasicMaterial({ color: zd.col, side: THREE.DoubleSide, transparent: true, opacity: 0.22 });
+    var fill = new THREE.Mesh(new THREE.CircleGeometry(zd.r - 0.25, 32), fillMat);
+    fill.rotation.x = -Math.PI / 2;
+    fill.scale.set(0.01, 0.01, 1);
+    g.add(fill);
+    var tex = makeSignTexture(180, 54, { bg: '#160f3a', border: '#ffd84a', rows: [{ text: zd.label, size: 28, color: '#ffffff', stroke: '#100a2c' }] });
+    var sm = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.45), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+    sm.position.set(0, 1.35, 0);
+    g.add(sm);
+    worldRoot.add(g);
+    zoneRings.push({ def: zd, group: g, ring: ring, fill: fill, fillMat: fillMat, sign: sm, dwell: 0 });
+  });
+  guideRingMesh = new THREE.Mesh(
+    new THREE.RingGeometry(1.55, 1.9, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffe45c, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+  );
+  guideRingMesh.rotation.x = -Math.PI / 2;
+  guideRingMesh.position.set(TREADMILL.x, 0.09, TREADMILL.z);
+  worldRoot.add(guideRingMesh);
+}
+function updateZoneRings(dt, tt) {
+  if (zoneCooldown > 0) zoneCooldown = Math.max(0, zoneCooldown - dt);
+  for (var i = 0; i < zoneRings.length; i++) {
+    var zr = zoneRings[i];
+    zr.sign.rotation.y = Math.sin(tt * 1.4 + i) * 0.14;
+    zr.sign.position.y = 1.32 + Math.sin(tt * 2.2 + i) * 0.08;
+    var inside = player && !player.training && zoneCooldown <= 0 && Math.hypot(player.x - zr.def.x, player.z - zr.def.z) < zr.def.r;
+    if (inside) {
+      zr.dwell += dt;
+      var p = Math.min(1, zr.dwell / 1.15);
+      zr.fill.scale.set(Math.max(0.02, p), Math.max(0.02, p), 1);
+      zr.fillMat.opacity = 0.25 + p * 0.45;
+      if (zr.dwell >= 1.15) {
+        zr.dwell = 0;
+        zr.fill.scale.set(0.01, 0.01, 1);
+        zoneCooldown = 2.6;
+        openModal(zr.def.modal);
+        return;
+      }
+    } else {
+      zr.dwell = Math.max(0, zr.dwell - dt * 2.5);
+      var p2 = Math.min(1, zr.dwell / 1.15);
+      zr.fill.scale.set(Math.max(0.01, p2), Math.max(0.01, p2), 1);
+      zr.fillMat.opacity = 0.14 + p2 * 0.3;
+    }
+  }
+  if (guideRingMesh) {
+    var showGuide = state.hatches === 0;
+    guideRingMesh.visible = showGuide;
+    if (showGuide) {
+      var gx = state.coins < 120 ? TREADMILL.x : ALTAR.x;
+      var gz = state.coins < 120 ? TREADMILL.z : ALTAR.z;
+      guideRingMesh.position.set(gx, 0.09, gz);
+      var sc = 1 + Math.sin(tt * 5) * 0.1;
+      guideRingMesh.scale.set(sc, sc, 1);
+    }
+  }
 }
 
 /* ---------------- props: starlight trees, bushes->crystal shrubs, flowers, clouds, embers ---------------- */
@@ -4618,9 +4769,12 @@ function updateMeteor(dt, tt, now) {
       return;
     }
     if (meteor.ttl <= 0) {
+      var mType = meteor.type;
+      var mAmt = mType === 'coins' ? Math.max(150, Math.floor(incomeNow(now) * 25 + 120 + state.coins * 0.01)) : 1;
+      missedDrop = { type: mType, amount: mAmt, expiresAt: now + 22000 };
       spawnBurst(meteor.x, 0.8, meteor.z, cfg.color, 12, 2.2, { up: 0.9, life: 0.6, size: 0.12 });
       despawnMeteor();
-      if (!revealOpen && !modalKind) toast(t('meteorFade'));
+      if (!revealOpen && !modalKind) toast(state.lang === 'ko' ? '🌠 유성을 놓쳤어요! 광고 보고 회수 가능' : '🌠 Missed Star-Drop! Watch Ad to claim');
     }
   }
 }
@@ -5342,6 +5496,8 @@ function updateGame(dt, t, now) {
   if (!dialog) {
     updateMeteor(dt, t, now);
     updateSlime(dt, t, now);
+    updateZoneRings(dt, t);
+    updateCoachAndPills(now);
     if (t - lastChapterCheck > 0.35) {
       lastChapterCheck = t;
       checkChapters();
@@ -5851,6 +6007,9 @@ function renderModal(kind, arg) {
   else if (kind === 'daily') html = htmlDaily();
   else if (kind === 'pass') html = htmlPass();
   else if (kind === 'legal') html = htmlLegal();
+  else if (kind === 'islands') { modalTitleEl.textContent = state.lang === 'ko' ? '🏝️ 하늘섬 스테이지' : '🏝️ Sky Islands'; html = htmlIslands(); }
+  else if (kind === 'ranks') { modalTitleEl.textContent = state.lang === 'ko' ? '🏆 성역 랭킹 경쟁' : '🏆 Sanctuary Leaderboard'; html = htmlRanks(); }
+  else if (kind === 'adwatch') { modalTitleEl.textContent = state.lang === 'ko' ? '📺 리워드 광고' : '📺 Rewarded Ad'; html = htmlAdWatch(); }
   else if (kind === 'pause') html = htmlPause();
   modalBodyEl.innerHTML = html;
   modalBodyEl.scrollTop = 0;
@@ -6137,6 +6296,100 @@ function htmlLegal() {
   return h;
 }
 
+function htmlIslands() {
+  var ko = state.lang === 'ko';
+  var petsN = filledSlots();
+  var h = '<div class="note" style="margin-top:0">' + (ko ? '조건과 코인을 모아 다음 아일랜드로 건너가면 모든 펫 수익 배율이 크게 뛰어올라요!' : 'Unlock higher Sky Islands to multiply every mythic pet\'s income!') + '</div>';
+  ISLANDS.forEach(function (isl) {
+    var cur = (state.island || 0) === isl.id;
+    var ok = petsN >= isl.reqPets && state.power >= isl.reqPower && state.coins >= isl.cost;
+    h += '<div class="island-card' + (cur ? ' cur' : '') + '">';
+    h += '<div style="display:flex;justify-content:space-between;align-items:center"><b>🏝️ Lv.' + isl.lv + ' · ' + L(isl.name) + '</b><span style="color:#ffe45c">×' + isl.mult + '</span></div>';
+    h += '<div style="font-size:12px;color:#bfe0ff;margin:4px 0 8px">' + L(isl.desc) + '</div>';
+    if (cur) {
+      h += '<button class="btn wide gray" disabled>' + (ko ? '현재 머무는 섬' : 'CURRENT ISLAND') + '</button>';
+    } else if (isl.id < (state.island || 0)) {
+      h += '<button class="btn wide blue" data-act="travelIsland" data-arg="' + isl.id + '">' + (ko ? '이 섬으로 이동' : 'TRAVEL HERE') + '</button>';
+    } else {
+      h += '<div style="font-size:11.5px;color:#ffd8a6;margin-bottom:6px">' + (ko ? ('해금 조건: 펫 ' + isl.reqPets + '마리 · 파워 ' + fmt(isl.reqPower) + ' · $' + fmt(isl.cost)) : ('Req: ' + isl.reqPets + ' pets · ' + fmt(isl.reqPower) + ' power · $' + fmt(isl.cost))) + '</div>';
+      h += '<button class="btn wide ' + (ok ? 'yellow' : 'gray') + '" data-act="travelIsland" data-arg="' + isl.id + '"' + (ok ? '' : ' disabled') + '>' + (ko ? ('해금 & 이동 ($' + fmt(isl.cost) + ')') : ('UNLOCK & TRAVEL ($' + fmt(isl.cost) + ')')) + '</button>';
+    }
+    h += '</div>';
+  });
+  return h;
+}
+
+function htmlRanks() {
+  var ko = state.lang === 'ko';
+  var mySc = playerScore(), myRk = playerRank();
+  var rows = RIVALS.map(function (r) { return { name: r.name, score: r.score, isle: r.isle, me: false }; });
+  rows.push({ name: ko ? '나 (Elaine)' : 'You (Elaine)', score: mySc, isle: (state.island || 0) + 1, me: true });
+  rows.sort(function (a, b) { return b.score - a.score; });
+  var h = '<div class="note" style="margin-top:0">' + (ko ? ('현재 내 순위: <b>#' + myRk + '</b> · 점수: <b>' + fmt(mySc) + '</b>') : ('Your Rank: <b>#' + myRk + '</b> · Score: <b>' + fmt(mySc) + '</b>')) + '</div>';
+  rows.forEach(function (r, idx) {
+    h += '<div class="rank-row' + (r.me ? ' me' : '') + '"><span><b>#' + (idx + 1) + '</b> ' + r.name + ' <small style="opacity:.7">Lv.' + r.isle + '</small></span><b>' + fmt(r.score) + '</b></div>';
+  });
+  if (myRk > 1 && !state.passGolden) {
+    h += '<button class="btn wide yellow" data-act="openPassFromRank">' + (ko ? '🌟 Golden Pass로 순위 급상승하기' : '🌟 Boost Rank with Golden Pass') + '</button>';
+  }
+  return h;
+}
+
+var adTimerId = null;
+function htmlAdWatch() {
+  var ko = state.lang === 'ko';
+  var h = '<div class="ad-box">';
+  h += '<div>' + (ko ? '놓친 Star-Drop 보상을 광고 시청으로 100% 회수합니다!' : 'Watch a short sponsor clip to claim your missed Star-Drop!') + '</div>';
+  h += '<div class="ad-count" id="adCount">5</div>';
+  h += '<button class="btn wide yellow" id="adClaimBtn" data-act="claimAdReward" disabled>' + (ko ? '보상 준비 중...' : 'Preparing reward...') + '</button>';
+  h += '</div>';
+  modalPaint = function () {
+    if (adTimerId) clearInterval(adTimerId);
+    var left = 5;
+    adTimerId = setInterval(function () {
+      left--;
+      var cEl = $('adCount'), bEl = $('adClaimBtn');
+      if (!cEl || !bEl) { clearInterval(adTimerId); return; }
+      if (left > 0) {
+        cEl.textContent = String(left);
+      } else {
+        clearInterval(adTimerId);
+        cEl.textContent = '🎁';
+        bEl.disabled = false;
+        bEl.textContent = ko ? '보상 받기!' : 'CLAIM REWARD!';
+      }
+    }, 1000);
+  };
+  return h;
+}
+
+function updateCoachAndPills(now) {
+  var rp = $('rankPillTxt'), ip = $('islePillTxt'), ct = $('coachTip'), md = $('missedDropBtn'), mdt = $('missedDropTxt');
+  if (rp) rp.textContent = '#' + playerRank();
+  if (ip) ip.textContent = 'Lv.' + ((state.island || 0) + 1);
+  if (ct) {
+    var ko = state.lang === 'ko', tip = '';
+    if (state.hatches === 0 && !hatchAnim && state.coins < 120) {
+      tip = ko ? '🏃 앞의 파란 <b>별바람 트랙</b> 위에서 달려서 120코인을 먼저 모으세요!' : '🏃 Sprint on the glowing <b>Star-Wind Track</b> ahead to earn 120 Coins!';
+    } else if (state.hatches === 0 && !hatchAnim && state.coins >= 120) {
+      tip = ko ? '🥚 120코인 달성! 앞쪽 <b>성알 제련소(FORGE)</b>에서 첫 알을 부화하세요!' : '🥚 120+ Coins! Walk to the <b>Star-Egg Forge</b> & tap HATCH!';
+    } else if (hatchAnim && !hatchAnim.opened) {
+      tip = ko ? '🔥 부화 중! 알을 탭해 온기를 주거나 트랙을 달리면 더 빨리 깨져요!' : '🔥 Incubating! Tap WARM EGG or sprint on the track to hatch faster!';
+    } else if (state.hatches === 1 && state.chapter < 2) {
+      tip = ko ? '✨ 3D 상점/패스 원에 1초 서 있으면 자동 오픈! 펫을 탭해 피버 콤보도 쌓아보세요!' : '✨ Stand in any 3D ring to auto-open Shop/Pass, or boop pets for Fever!';
+    }
+    ct.classList.toggle('show', !!tip);
+    if (tip && ct.innerHTML !== tip) ct.innerHTML = tip;
+  }
+  if (md) {
+    var showMd = !!(missedDrop && missedDrop.expiresAt > now && !revealOpen && !modalKind);
+    md.classList.toggle('show', showMd);
+    if (showMd && mdt) {
+      mdt.textContent = state.lang === 'ko' ? '놓친 유성 · 광고 보고 받기' : 'Missed Drop · Watch Ad';
+    }
+  }
+}
+
 /* boost */
 function htmlBoost() {
   var now = Date.now();
@@ -6204,6 +6457,30 @@ function handleModalAction(act, arg, el) {
     state.eggType = arg; persistAll();
     closeModal(true);
     tryHatch(arg);
+    return;
+  }
+  if (act === 'openPassFromRank') { openModal('pass'); return; }
+  if (act === 'travelIsland') {
+    var id = Number(arg), isl = ISLANDS[id];
+    if (!isl) return;
+    if (id > (state.island || 0)) {
+      if (filledSlots() < isl.reqPets || state.power < isl.reqPower || state.coins < isl.cost) { AudioSys.error(); toast(t('notEnough')); return; }
+      state.coins -= isl.cost;
+    }
+    state.island = id;
+    if (scene && scene.background) scene.background.setHex(isl.sky);
+    persistAll(); updateHudAll(); AudioSys.buy();
+    toast((state.lang === 'ko' ? '🏝️ 이동 완료: ' : '🏝️ Arrived: ') + L(isl.name) + ' (×' + isl.mult + ')');
+    closeModal(true);
+    return;
+  }
+  if (act === 'claimAdReward') {
+    if (!missedDrop) { closeModal(); return; }
+    var d = missedDrop; missedDrop = null;
+    if (d.type === 'coins') { state.coins += d.amount; state.earned += d.amount; AudioSys.coin(); toast('+$' + fmt(d.amount)); }
+    else if (d.type === 'luck') { state.luckBoostUntil = Math.max(Date.now(), state.luckBoostUntil) + STAR_DROP_LUCK_MS; AudioSys.buy(); toast('LUCK +' + STAR_DROP_LUCK_PCT + '%!'); }
+    else { state.shards = Math.min(STAR_DROP_SHARDS_NEEDED, state.shards + 1); AudioSys.buy(); toast('+1 💠 Star Shard!'); }
+    persistAll(); updateHudAll(); closeModal(true);
     return;
   }
   if (act === 'rebirth') { doRebirth(); return; }
@@ -6295,6 +6572,7 @@ function bindUI() {
     toast(t(state.sound ? 'soundOn' : 'soundOff'));
   });
   $('btnSettings').addEventListener('click', function () { openModal('settings'); });
+  if ($('missedDropBtn')) $('missedDropBtn').addEventListener('click', function () { if (missedDrop) openModal('adwatch'); });
   if (camBtn) camBtn.addEventListener('click', function (e) { e.preventDefault(); AudioSys.unlock(); cycleCamera(); });
   if (pvBuy) pvBuy.addEventListener('click', function (e) { e.preventDefault(); AudioSys.unlock(); previewBuySkin(); });
   if (pvClose) pvClose.addEventListener('click', function (e) { e.preventDefault(); AudioSys.unlock(); endSkinPreview(); });
