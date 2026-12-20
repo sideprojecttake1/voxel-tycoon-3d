@@ -1453,7 +1453,7 @@ function defaultState() {
     boostCoins: 0, boostSpeed: 0,
     dailyDate: '', dailyDay: 0,
     eggCycle: 0,
-    chapter: 0, shards: 0, luckBoostUntil: 0, island: 0,
+    chapter: 0, shards: 0, luckBoostUntil: 0, island: 0, shieldUntil: 0,
     camMode: 'third', extraSlot: 0, passGolden: 0, charm: 0, bundleDate: '', bundleLeft: BUNDLE_STOCK_PER_DAY,
     acted: false
   };
@@ -1494,6 +1494,7 @@ function loadState() {
   if (!EGGS[d.eggType]) d.eggType = 'basic';
 
   d.island = Math.max(0, Math.min(2, Math.floor(numOr(storeGet('island', null), 0))));
+  d.shieldUntil = Math.max(0, numOr(storeGet('shield_until', null), 0));
   d.extraSlot = boolOr(storeGet('extra_slot', null), false) ? 1 : 0;
   d.passGolden = boolOr(storeGet('pass_golden', null), false) ? 1 : 0;
   d.charm = boolOr(storeGet('charm', null), false) ? 1 : 0;
@@ -1551,6 +1552,7 @@ function persistAll() {
   storeSet('rainbows', d.rainbows);
   storeSet('egg_type', d.eggType);
   storeSet('island', d.island || 0);
+  storeSet('shield_until', d.shieldUntil || 0);
   for (var i = 0; i < SLOT_COUNT; i++) storeSet('slot_' + i, d.slots[i] || '');
   storeSet('barn', JSON.stringify(d.barn));
   PETS.forEach(function (p) { if (d.idx[p.id] > 0) storeSet('idx_' + p.id, d.idx[p.id]); });
@@ -2258,7 +2260,7 @@ function initWorld() {
   renderer.setClearColor(0x241a5e, 1);
 
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x1a1450);
+  scene.background = new THREE.Color((ISLANDS[state.island || 0] && ISLANDS[state.island || 0].sky) || 0x1a1450);
   if (THREE.FogExp2) scene.fog = new THREE.FogExp2(0x4a2f8e, 0.0052);
   camera = new THREE.PerspectiveCamera(58, 1, 0.1, 320);
   buildSkyDome();
@@ -4853,6 +4855,16 @@ function buildSlimeMesh() {
   slime.mesh = g;
 }
 function spawnSlime(slotIdx, sx, sz) {
+  var now = Date.now();
+  if (state.passGolden || (state.shieldUntil && state.shieldUntil > now)) {
+    var reward = Math.max(220, Math.floor(incomeNow(now) * 24 + 140));
+    state.coins += reward; state.earned += reward;
+    spawnBurst(0, 1.8, -6, 0x8fe8ff, 14, 3.4, { up: 1.0, life: 0.65, size: 0.14 });
+    AudioSys.buy();
+    if (!revealOpen && !modalKind) toast(state.lang === 'ko' ? ('🛡️ 보호막이 어둠 슬라임을 자동 격퇴! +$' + fmt(reward)) : ('🛡️ Shield zapped Shadow Slime! +$' + fmt(reward)));
+    updateHudAll();
+    return null;
+  }
   if (!slime.mesh) buildSlimeMesh();
   var occupied = [];
   for (var i = 0; i < SLOT_COUNT; i++) if (state.slots[i]) occupied.push(i);
@@ -5251,6 +5263,11 @@ function buyShop(item) {
     if (pl >= PED_MAX) { AudioSys.error(); toast(t('maxed')); return; }
     if (!spend(pedCost(pl))) return;
     state.shop.ped++;
+  } else if (item === 'shield') {
+    var shCost = 350;
+    if (!spend(shCost)) return;
+    state.shieldUntil = Math.max(now, state.shieldUntil || 0) + 5 * 60 * 1000;
+    toast(state.lang === 'ko' ? '🛡️ 성역 보호막 5분 활성화! 슬라임 자동 격퇴' : '🛡️ Sanctuary Shield active (5m)!');
   } else if (item === 'coinsBoost') {
     var cc = boostCoinsCost();
     if (!spend(cc)) return;
@@ -6094,6 +6111,12 @@ function htmlShop() {
   var spd = hasBoostSpeed();
   h += card('🌠', '#8a3fe8', t('shopSpeed'), t('shopSpeedDesc'), '',
     btnHTML('yellow', spd ? t('extend', { p: fmt(sc) }) : t('buy', { p: fmt(sc) }), 'buy', 'speedBoost', state.coins < sc));
+  var shRem = Math.max(0, (state.shieldUntil || 0) - Date.now());
+  var shActive = state.passGolden || shRem > 0;
+  h += card('🛡️', '#3b9eff', state.lang === 'ko' ? '성역 보호막 (5분)' : 'Sanctuary Shield (5m)',
+    state.lang === 'ko' ? '어둠 슬라임을 자동 격퇴하고 현상금을 챙겨줍니다' : 'Auto-zaps Shadow Slimes on spawn + collects bounty',
+    state.passGolden ? '<div class="card-s" style="color:#8bff5a">Golden Pass ∞</div>' : (shRem > 0 ? '<div class="card-s" style="color:#8bff5a">' + fmtTime(shRem) + '</div>' : ''),
+    state.passGolden ? btnHTML('gray', 'PASS ∞', '', '', true) : btnHTML('yellow', shActive ? (state.lang === 'ko' ? '연장 $350' : 'EXTEND $350') : (state.lang === 'ko' ? '구매 $350' : 'BUY $350'), 'buy', 'shield', state.coins < 350));
   return h;
 }
 function dotsHTML(lvl, max) {
@@ -6369,23 +6392,26 @@ function updateCoachAndPills(now) {
   if (ip) ip.textContent = 'Lv.' + ((state.island || 0) + 1);
   if (ct) {
     var ko = state.lang === 'ko', tip = '';
-    if (state.hatches === 0 && !hatchAnim && state.coins < 120) {
+    var eventBusy = !!(eventEl && eventEl.classList.contains('show'));
+    if (slime.active && !eventBusy) {
+      tip = ko ? '👾 <b>어둠 슬라임 출현!</b> 몸으로 부딪히거나 탭해서 BONK! (상점 🛡️ 보호막으로 자동 방어 가능)' : '👾 <b>Shadow Slime!</b> Run into or tap it to BONK — or buy 🛡️ Shield in Shop!';
+    } else if (!eventBusy && state.hatches === 0 && !hatchAnim && state.coins < 120) {
       tip = ko ? '🏃 앞의 파란 <b>별바람 트랙</b> 위에서 달려서 120코인을 먼저 모으세요!' : '🏃 Sprint on the glowing <b>Star-Wind Track</b> ahead to earn 120 Coins!';
-    } else if (state.hatches === 0 && !hatchAnim && state.coins >= 120) {
+    } else if (!eventBusy && state.hatches === 0 && !hatchAnim && state.coins >= 120) {
       tip = ko ? '🥚 120코인 달성! 앞쪽 <b>성알 제련소(FORGE)</b>에서 첫 알을 부화하세요!' : '🥚 120+ Coins! Walk to the <b>Star-Egg Forge</b> & tap HATCH!';
-    } else if (hatchAnim && !hatchAnim.opened) {
-      tip = ko ? '🔥 부화 중! 알을 탭해 온기를 주거나 트랙을 달리면 더 빨리 깨져요!' : '🔥 Incubating! Tap WARM EGG or sprint on the track to hatch faster!';
-    } else if (state.hatches === 1 && state.chapter < 2) {
+    } else if (!eventBusy && state.hatches === 1 && state.chapter < 2) {
       tip = ko ? '✨ 3D 상점/패스 원에 1초 서 있으면 자동 오픈! 펫을 탭해 피버 콤보도 쌓아보세요!' : '✨ Stand in any 3D ring to auto-open Shop/Pass, or boop pets for Fever!';
     }
     ct.classList.toggle('show', !!tip);
     if (tip && ct.innerHTML !== tip) ct.innerHTML = tip;
   }
   if (md) {
-    var showMd = !!(missedDrop && missedDrop.expiresAt > now && !revealOpen && !modalKind);
+    var canSkip = !!(hatchAnim && !hatchAnim.opened && hatchAnim.t < (hatchAnim.dur || 10) && state.shards >= 1 && !revealOpen && !modalKind);
+    var showMd = canSkip || !!(missedDrop && missedDrop.expiresAt > now && !revealOpen && !modalKind);
     md.classList.toggle('show', showMd);
     if (showMd && mdt) {
-      mdt.textContent = state.lang === 'ko' ? '놓친 유성 · 광고 보고 받기' : 'Missed Drop · Watch Ad';
+      if (canSkip) mdt.textContent = state.lang === 'ko' ? '⚡ 즉시 부화 (1 💠 사용)' : '⚡ Instant Hatch (1 💠)';
+      else mdt.textContent = state.lang === 'ko' ? '놓친 유성 · 광고 보고 받기' : 'Missed Drop · Watch Ad';
     }
   }
 }
@@ -6572,7 +6598,16 @@ function bindUI() {
     toast(t(state.sound ? 'soundOn' : 'soundOff'));
   });
   $('btnSettings').addEventListener('click', function () { openModal('settings'); });
-  if ($('missedDropBtn')) $('missedDropBtn').addEventListener('click', function () { if (missedDrop) openModal('adwatch'); });
+  if ($('missedDropBtn')) $('missedDropBtn').addEventListener('click', function () {
+    if (hatchAnim && !hatchAnim.opened && hatchAnim.t < (hatchAnim.dur || 10) && state.shards >= 1) {
+      state.shards -= 1;
+      hatchAnim.t = hatchAnim.dur || 10;
+      AudioSys.buy();
+      persistAll(); updateHudAll();
+      return;
+    }
+    if (missedDrop) openModal('adwatch');
+  });
   if (camBtn) camBtn.addEventListener('click', function (e) { e.preventDefault(); AudioSys.unlock(); cycleCamera(); });
   if (pvBuy) pvBuy.addEventListener('click', function (e) { e.preventDefault(); AudioSys.unlock(); previewBuySkin(); });
   if (pvClose) pvClose.addEventListener('click', function (e) { e.preventDefault(); AudioSys.unlock(); endSkinPreview(); });
