@@ -813,7 +813,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
    DATA · i18n · RARITIES · PETS · STORY CHAPTERS · SKINS · SHOP · DAILY
    HATCHTOPIA: MYTHIC PETS · 해치토피아
    ===================================================================== */
-var BUILD = 'Build v2.0.0-hatchtopia-2026-12-20';
+var BUILD = 'Build v2.1.0-hatchtopia-psychology-2026-12-20';
 var STORE_PREFIX = 'vx_';
 
 var I18N = {
@@ -1169,7 +1169,7 @@ var CHAPTERS = [
   {
     n: 1, name: { en: 'First Light', ko: '첫 번째 빛' },
     obj: { en: 'Forge your first mythic pet', ko: '첫 신화 펫을 부화하세요' },
-    target: 1, reward: { coins: 300 },
+    target: 1, reward: { coins: 180 },
     lore: { en: 'A forgotten sanctuary stirs. The Star-Egg Forge hums back to life, and the first lanterns flicker awake.', ko: '잊혔던 성역이 깨어납니다. 성알 제련소가 다시 숨을 쉬고, 첫 등불이 깜빡이며 켜집니다.' },
     check: function () { return state.hatches >= 1 || discoveredCount() >= 1; },
     prog: function () { return Math.min(1, state.hatches >= 1 || discoveredCount() >= 1 ? 1 : 0); }
@@ -1177,7 +1177,7 @@ var CHAPTERS = [
   {
     n: 2, name: { en: 'The Wind Awakens', ko: '바람이 깨어나다' },
     obj: { en: 'Charge 500 Star Power on the Star-Wind Track', ko: '별바람 트랙에서 별빛 파워 500 충전' },
-    target: 500, reward: { coins: 1200 },
+    target: 500, reward: { coins: 600 },
     lore: { en: 'Star-wind rushes down from the sky. The Sanctuary Beacon answers with a beam of turquoise light and the crystal arches glow.', ko: '하늘에서 별바람이 쏟아집니다. 성역 비콘이 청록빛 광선으로 응답하고 수정 아치가 빛나기 시작합니다.' },
     check: function () { return state.power >= 500; },
     prog: function () { return Math.min(1, state.power / 500); }
@@ -1228,17 +1228,18 @@ var STAR_DROP_LUCK_PCT = 45;
 var STAR_DROP_LUCK_MS = 45000;
 var STAR_DROP_SHARDS_NEEDED = 3;
 
-/* Boop combo tiers: count thresholds → income multiplier */
+/* Boop combo tiers: count thresholds → income multiplier (earned rhythm) */
 function comboMultFor(count) {
-  if (count >= 10) return 10;
-  if (count >= 5) return 5;
-  if (count >= 2) return 2;
+  if (count >= 16) return 5;
+  if (count >= 9) return 3;
+  if (count >= 4) return 2;
   return 1;
 }
 
-/* ---------------- Egg tiers: weights are relative per rarity ---------------- */
+/* ---------------- Egg tiers: weights & incubation seconds ---------------- */
+var INCUBATE_SEC = { basic: 12, golden: 32, rainbow: 60 };
 var EGGS = {
-  basic:   { id: 'basic',   order: 0, cost: 100,   growth: 1.14, weights: { common: 56, rare: 28, epic: 11, divine: 4.3, secret: 0.7 }, color: '#fff3d6' },
+  basic:   { id: 'basic',   order: 0, cost: 120,   growth: 1.15, weights: { common: 56, rare: 28, epic: 11, divine: 4.3, secret: 0.7 }, color: '#fff3d6' },
   golden:  { id: 'golden',  order: 1, cost: 1500,  growth: 1.16, weights: { common: 30, rare: 35, epic: 22, divine: 10,  secret: 3 }, color: '#ffd45e' },
   rainbow: { id: 'rainbow', order: 2, cost: 15000, growth: 1.18, weights: { common: 0,  rare: 18, epic: 38, divine: 32,  secret: 12 }, color: '#ff8ad8' }
 };
@@ -1374,7 +1375,7 @@ var CYCLE_MS = 180000;
 function defaultState() {
   return {
     lang: 'en', sound: 1, music: 1, volume: 80, quality: 'mid', camFollow: 1, camShake: 1,
-    coins: 500, power: 0, rebirths: 0, earned: 0,
+    coins: 40, power: 0, rebirths: 0, earned: 0,
     hatches: 0, goldens: 0, rainbows: 0, eggType: 'basic',
     slots: [null, null, null, null, null, null, null, null, null], barn: [],
     idx: {},
@@ -1413,7 +1414,7 @@ function loadState() {
   d.camFollow = boolOr(storeGet('cam_follow', null), 1) ? 1 : 0;
   d.camShake = boolOr(storeGet('cam_shake', null), 1) ? 1 : 0;
 
-  d.coins = Math.max(0, numOr(storeGet('coins', null), 500));
+  d.coins = Math.max(0, numOr(storeGet('coins', null), 40));
   d.power = Math.max(0, numOr(storeGet('power', null), 0));
   d.rebirths = Math.max(0, Math.floor(numOr(storeGet('rebirths', null), 0)));
   d.earned = Math.max(0, numOr(storeGet('earned', null), 0));
@@ -4335,12 +4336,18 @@ function updatePlayer(dt, t, now) {
     while (player.stepTimer >= 1) {
       player.stepTimer -= 1;
       var gain = powerPerStep() * (boostSpeed ? 2 : 1);
+      var coinGain = (3 + state.shop.treadmill * 2) * (boostSpeed ? 2 : 1);
       state.power += gain;
+      state.coins += coinGain;
+      state.earned += coinGain;
+      if (hatchAnim && !hatchAnim.opened && hatchAnim.t < hatchAnim.dur) {
+        hatchAnim.t = Math.min(hatchAnim.dur, hatchAnim.t + 0.35);
+      }
       state.acted = true;
       player.stepsTotal++;
       AudioSys.step();
       if (player.stepsTotal % 2 === 0) {
-        addPopup(TREADMILL.x + (Math.random() - 0.5) * 1.2, 2.2, TREADMILL.z, '+' + fmt(gain) + ' Power', 'pow');
+        addPopup(TREADMILL.x + (Math.random() - 0.5) * 1.2, 2.2, TREADMILL.z, '+' + fmt(gain) + '⚡ +' + fmt(coinGain) + '$', 'pow');
       }
       if (player.stepsTotal % 6 === 0) spawnBurst(TREADMILL.x, 0.9, TREADMILL.z, 0x6fe8ff, 8, 3.0, { up: 1.1, life: 0.55, size: 0.12 });
       if (player.stepsTotal % 12 === 0) spawnBurst(BEACON.x, 5.4, BEACON.z, 0xbff6ff, 10, 3.6, { up: 1.0, life: 0.7, size: 0.14 });
@@ -4498,7 +4505,7 @@ function resetCombo() { combo.count = 0; combo.timer = 0; combo.mult = 1; combo.
 
 /* ---------------- Star-Drops (falling meteors) ---------------- */
 var meteor = { active: false, phase: 'idle', x: 0, z: 0, type: 'coins', t: 0, ttl: 0, fallDur: 0.85, mesh: null, ring: null, ringMat: null, beam: null, beamMat: null, coreMat: null, spin: 0 };
-var meteorTimer = 5.5;
+var meteorTimer = 28;
 var meteorTrailT = 0;
 
 function buildMeteorMesh() {
@@ -4564,7 +4571,7 @@ function updateMeteor(dt, tt, now) {
     meteorTimer -= dt;
     if (meteorTimer <= 0) {
       spawnMeteor();
-      meteorTimer = 9 + Math.random() * 3.5;
+      meteorTimer = 38 + Math.random() * 14;
     }
     return;
   }
@@ -4663,7 +4670,7 @@ function checkShardsFull() {
 
 /* ---------------- Shadow-Slime Raiders ---------------- */
 var slime = { active: false, x: 0, z: 0, tx: 0, tz: 0, targetSlot: -1, t: 0, ttl: 10, mesh: null, seed: 0, vx: 0, vz: 0 };
-var slimeTimer = 15;
+var slimeTimer = 42;
 var lastSlimeSteal = 0, slimeSteals = 0;
 
 function buildSlimeMesh() {
@@ -4742,8 +4749,8 @@ function updateSlime(dt, tt, now) {
   if (!slime.active) {
     slimeTimer -= dt;
     if (slimeTimer <= 0) {
-      if (filledSlots() > 0) spawnSlime();
-      slimeTimer = 19 + Math.random() * 8;
+      if (filledSlots() > 0 && state.coins >= 80) spawnSlime();
+      slimeTimer = 52 + Math.random() * 16;
     }
     return;
   }
@@ -4937,12 +4944,31 @@ function tryHatch(type) {
   if (type === 'basic') state.hatches++;
   else if (type === 'golden') state.goldens++;
   else state.rainbows++;
+  var baseDur = (INCUBATE_SEC && INCUBATE_SEC[type]) ? INCUBATE_SEC[type] : 12;
+  var dur = Math.max(4, Math.round(baseDur * (state.passGolden ? 0.65 : 1)));
   var pet = rollEgg(type);
-  hatchAnim = { t: 0, type: type, pet: pet, opened: false, wobble: 0 };
-  eggShake = 1;
+  hatchAnim = { t: 0, dur: dur, type: type, pet: pet, opened: false, wobble: 0, lastTap: 0 };
+  eggShake = 0.25;
   eggVisible = true;
+  toast(state.lang === 'ko' ? '🥚 부화 시작! (' + dur + '초 · 탭하거나 달리면 빨라져요)' : '🥚 Incubating (' + dur + 's · tap or sprint to speed up!)');
   updateHudAll();
   persistAll();
+}
+function warmIncubator() {
+  if (!hatchAnim || hatchAnim.opened || paused) return false;
+  var now = performance.now();
+  if (now - (hatchAnim.lastTap || 0) < 320) return false;
+  hatchAnim.lastTap = now;
+  if (hatchAnim.t < hatchAnim.dur) {
+    hatchAnim.t = Math.min(hatchAnim.dur, hatchAnim.t + 1.5);
+    eggShake = 0.7;
+    AudioSys.boop(Math.min(10, Math.floor((hatchAnim.t / hatchAnim.dur) * 8) + 1));
+    spawnBurst(ALTAR.x, 1.35, ALTAR.z, 0xffe45c, 6, 2.4, { up: 0.9, life: 0.45, size: 0.11 });
+    addPopup(ALTAR.x, 2.1, ALTAR.z, '-1.5s 🔥', 'pow');
+    updatePrompt();
+    return true;
+  }
+  return false;
 }
 function startFreeHatch(type) {
   if (hatchAnim || revealOpen) return;
@@ -5012,16 +5038,26 @@ function closeReveal() {
 function updateHatch(dt, t) {
   if (!hatchAnim) return;
   var h = hatchAnim;
+  var dur = h.dur || 10;
   h.t += dt;
   if (!h.opened) {
-    eggShake = Math.max(0, Math.min(1, 1.15 - h.t * 0.7));
-    if (h.t < 0.7 && Math.floor(h.t / 0.16) > h.wobble) {
-      h.wobble++;
-      AudioSys.wobble(h.wobble);
-      addShake(0.1 + h.wobble * 0.03, 0.2);
-      spawnBurst(ALTAR.x, 1.2, ALTAR.z, 0xdce9ff, 4, 2.0, { up: 0.8, life: 0.4, size: 0.1 });
+    if (h.t < dur) {
+      var frac = Math.max(0, Math.min(1, h.t / dur));
+      eggShake = 0.15 + frac * 0.55;
+      if (Math.random() < dt * (1.2 + frac * 3.5)) {
+        spawnBurst(ALTAR.x, 1.15, ALTAR.z, 0xffe45c, 2, 1.4, { up: 0.7, life: 0.38, size: 0.08 });
+      }
+    } else {
+      var bt = h.t - dur;
+      eggShake = Math.max(0, Math.min(1.2, 0.7 + bt * 0.6));
+      if (bt < 0.85 && Math.floor(bt / 0.18) > h.wobble) {
+        h.wobble++;
+        AudioSys.wobble(h.wobble);
+        addShake(0.12 + h.wobble * 0.04, 0.22);
+        spawnBurst(ALTAR.x, 1.25, ALTAR.z, 0xdce9ff, 6, 2.4, { up: 0.9, life: 0.45, size: 0.11 });
+      }
+      if (bt >= 0.85) openHatchResult();
     }
-    if (h.t >= 0.7) openHatchResult();
   } else {
     eggShake = 0;
     if (altarShow) {
@@ -5120,7 +5156,7 @@ function doRebirth() {
   state.boostCoins = 0; state.boostSpeed = 0;
   resetCombo();
   despawnMeteor(); despawnSlime();
-  meteorTimer = 6; slimeTimer = 14;
+  meteorTimer = 28; slimeTimer = 42;
   persistAll();
   refreshSlots();
   updateTreadmillSigns();
@@ -5526,17 +5562,27 @@ function refreshQuest(force) {
 function updatePrompt() {
   if (!promptBtn) return;
   var near = player && !player.training && Math.hypot(player.x - ALTAR.x, player.z - ALTAR.z) < 4.2;
-  var show = near && !modalKind && !revealOpen && !hatchAnim && !paused;
+  var incubating = !!(hatchAnim && !hatchAnim.opened && hatchAnim.t < (hatchAnim.dur || 10));
+  var show = near && !modalKind && !revealOpen && (!hatchAnim || incubating) && !paused;
   promptBtn.classList.toggle('show', show);
   if (show) {
-    var cost = eggCost(state.eggType);
-    promptBtn.classList.toggle('poor', state.coins < cost);
-    promptIc.textContent = '🥚';
-    setText(promptTxt, t('hatchPrompts', { p: fmt(cost) }));
+    if (incubating) {
+      var rem = Math.max(0, Math.ceil((hatchAnim.dur || 10) - hatchAnim.t));
+      promptBtn.classList.remove('poor');
+      promptIc.textContent = '🔥';
+      setText(promptTxt, state.lang === 'ko' ? ('온기 불어넣기 (-1.5초) · ' + rem + 's') : ('WARM EGG (-1.5s) · ' + rem + 's'));
+    } else {
+      var cost = eggCost(state.eggType);
+      promptBtn.classList.toggle('poor', state.coins < cost);
+      promptIc.textContent = '🥚';
+      setText(promptTxt, t('hatchPrompts', { p: fmt(cost) }));
+    }
   }
 }
 function tryAltarPrompt() {
-  if (modalKind || revealOpen || hatchAnim || paused) return;
+  if (modalKind || revealOpen || paused) return;
+  if (hatchAnim && !hatchAnim.opened) { warmIncubator(); return; }
+  if (hatchAnim) return;
   if (player && Math.hypot(player.x - ALTAR.x, player.z - ALTAR.z) < 4.2) {
     tryHatch();
   }
@@ -5556,7 +5602,7 @@ function updateComboUI() {
     comboEl.classList.remove('x1', 'x2', 'x5', 'x10');
     comboEl.classList.add(cls);
   }
-  var txt = mult >= 10 ? t('comboFever') : ('×' + mult);
+  var txt = mult >= 5 ? t('comboFever') : ('×' + mult);
   if (_comboState.txt !== txt) { _comboState.txt = txt; setText(comboMultEl, txt); }
   if (comboBarEl) comboBarEl.style.width = Math.max(0, Math.min(100, Math.round(combo.timer / COMBO_WINDOW * 100))) + '%';
 }
@@ -5565,15 +5611,21 @@ function updateComboUI() {
 function updateEventUI() {
   if (!eventEl) return;
   var show = false, txt = '';
-  if (!paused && !modalKind && !revealOpen && !hatchAnim) {
-    if (meteor.active && meteor.phase === 'land') {
+  if (!paused && !modalKind && !revealOpen) {
+    if (hatchAnim && !hatchAnim.opened && hatchAnim.t < (hatchAnim.dur || 10)) {
       show = true;
-      var s = Math.max(0, Math.ceil(meteor.ttl));
-      var k = meteor.type === 'coins' ? 'meteorPillCoins' : (meteor.type === 'luck' ? 'meteorPillLuck' : 'meteorPillShard');
-      txt = t(k, { s: s });
-    }
-    if (slime.active && !show) {
-      show = true; txt = t('slimePill', { n: slime.targetSlot + 1 });
+      var rem = Math.max(0, Math.ceil((hatchAnim.dur || 10) - hatchAnim.t));
+      txt = state.lang === 'ko' ? ('🥚 부화 대기 · ' + rem + '초 (달리거나 탭!)') : ('🥚 Incubating · ' + rem + 's (Sprint or Tap!)');
+    } else if (!hatchAnim) {
+      if (meteor.active && meteor.phase === 'land') {
+        show = true;
+        var s = Math.max(0, Math.ceil(meteor.ttl));
+        var k = meteor.type === 'coins' ? 'meteorPillCoins' : (meteor.type === 'luck' ? 'meteorPillLuck' : 'meteorPillShard');
+        txt = t(k, { s: s });
+      }
+      if (slime.active && !show) {
+        show = true; txt = t('slimePill', { n: slime.targetSlot + 1 });
+      }
     }
   }
   if (!show && lastEventTxt !== '__hidden__') {
